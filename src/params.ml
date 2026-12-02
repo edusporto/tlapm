@@ -75,6 +75,14 @@ let noproving = ref false (* Don't send any obligation to the back-ends. *)
 let printallobs = ref false
 (* print unnormalized and normalized versions of obligations in toolbox mode *)
 
+(* Lean: print the obligations as Lean theorems instead of proving them. *)
+let lean_print = ref false  (* on stdout *)
+let lean_out : string option ref = ref None  (* to a file *)
+let lean_check = ref false  (* and check them with Lean *)
+let lean_project : string option ref = ref None
+let lean_tactic = ref "sorry"
+let lean_mode () = !lean_print || !lean_out <> None || !lean_check
+
 
 (* The backends directory should be resolved via the dune sites mechanism.
    If the sites are not available, then we assume this file layout to locate
