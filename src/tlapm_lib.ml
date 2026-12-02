@@ -228,6 +228,7 @@ let process_obs
     *)
     let fpout = Fpfile.fp_init fpf !modules_list in
     let thyout = Isabelle.thy_init modname thyf in
+    if Params.lean_mode () then Lean.lean_init modname;
     let _ = Errors.get_warnings () in
     (* prepare proof tasks *)
     let tasks =
@@ -239,11 +240,13 @@ let process_obs
     (* proving *)
     Schedule.run !Params.max_threads tasks;
     Isabelle.thy_close thyf thyout;
+    if Params.lean_mode () then
+      Lean.lean_finish (Filename.chop_suffix thyf ".thy" ^ ".lean");
     (* close fingerprints file *)
     Fpfile.fp_close_and_consolidate fpf fpout;
     Clocks.stop ();
     (* `--noproving` command line option or TLA+ Toolbox has sent "stop" *)
-    if not (!Params.noproving || (Toolbox.is_stopped ()) || (Backend.Interrupted.is_interrupted ()) ) then begin
+    if not (!Params.noproving || Params.lean_mode () || (Toolbox.is_stopped ()) || (Backend.Interrupted.is_interrupted ()) ) then begin
     (* Check proof results for each obligation, output summary *)
     if !Params.toolbox then begin
         let untreated = ref [] in

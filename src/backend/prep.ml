@@ -1857,11 +1857,33 @@ let prepare_obligation ob =
   let fp_ob, p, meths = prepare_obligation_with_effects ob discard_out discard_out discard_rec false in
   Lazy.force fp_ob)
 
+(* Print the obligation as a Lean theorem: what a first-order backend would
+   receive, after the same expansions and the action frontend. *)
+let lean_ship ob fpout thyout record =
+  let (_, p, _) =
+    prepare_obligation_with_effects ob fpout thyout record false in
+  let (ob, expand_success) = Lazy.force p in
+  if not expand_success then
+    Lean.lean_comment ob "not printed: expanding ENABLED or \\cdot failed"
+  else if (try is_trivial (lazy (trivial ob)) with Failure _ -> false) then
+    Lean.lean_comment ob "trivial, proved by TLAPM"
+  else begin
+    let ob = Action.process_obligation ob in
+    let ob = if !Params.ob_flatten then flatten ob else ob in
+    Lean.lean_write ob
+  end
+
 (* This function is called on every obligation in the range selected by the
    user. It produces a [Schedule.t] that represents the job of proving this
    obligation.
 *)
 let ship ob fpout thyout record =
+  if Params.lean_mode () then begin
+    (try lean_ship ob fpout thyout record with
+     | Failure msg -> Lean.lean_comment ob ("not printed: " ^ msg)
+     | e -> Lean.lean_comment ob ("not printed: " ^ Printexc.to_string e));
+    []
+  end else begin
   vprintf "(* trying obligation %d generated from %s *)\n" (Option.get ob.id)
           (Util.location ~cap:false ob.obl);
   begin try
@@ -2000,6 +2022,7 @@ let ship ob fpout thyout record =
     in
     List.map (fun x -> fun () -> prep_meth x) meths
   with Failure msg -> []
+  end
   end
 
 

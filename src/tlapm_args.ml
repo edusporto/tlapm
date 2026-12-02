@@ -224,6 +224,23 @@ let init ?(out=Format.std_formatter) ?(err=Format.err_formatter) ?(terminate=exi
     "--printallobs", Arg.Set printallobs,
                      " print obligations in all toolbox messages";
     blank;
+    title "(Lean)" ;
+    blank;
+    "--lean", Arg.Set lean_print,
+              " print the obligations as Lean theorems on stdout \
+                instead of proving them" ;
+    "--lean-out", Arg.String (fun f -> lean_out := Some f),
+                  "<file> write the Lean theorems to <file> \
+                   instead of proving them" ;
+    "--lean-check", Arg.Set lean_check,
+                    " check the Lean theorems with `lake env lean` \
+                      instead of proving them" ;
+    "--lean-project", Arg.String (fun d -> lean_project := Some d),
+                      "<dir> the Lake project that checks the theorems \
+                       (default: $TLAPM_LEAN_PROJECT)" ;
+    "--lean-tactic", Arg.Set_string lean_tactic,
+                     "<tac> the proof of each theorem (default: sorry)" ;
+    blank;
     deprecated "--fpdir" 1;
     "--safefp", Arg.Set Params.safefp,
                 " check tlapm, zenon, Isabelle versions for fingerprints";
@@ -283,6 +300,8 @@ let init ?(out=Format.std_formatter) ?(err=Format.err_formatter) ?(terminate=exi
     suppress_all := true ;
     check := false ;
   end ;
+  (* Lean theorems on stdout: tlapm's own messages go to stderr. *)
+  if !lean_print then Util.redirect_stdout Format.err_formatter ;
   check_zenon_ver () ;
   if !Params.toolbox then begin
     Format.fprintf out "\n\\* TLAPM version %s\n"

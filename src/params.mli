@@ -48,6 +48,12 @@ val printallobs: bool ref
 val pr_normal: bool ref
 val ob_flatten: bool ref
 val noproving: bool ref
+val lean_print: bool ref
+val lean_out: string option ref
+val lean_check: bool ref
+val lean_project: string option ref
+val lean_tactic: string ref
+val lean_mode: unit -> bool
 
 (* backend/server.ml *)
 val max_threads: int ref
