@@ -1,7 +1,7 @@
 (* Printing obligations as Lean 4 theorems.
 
 A copy of the Isabelle printer (isabelle.ml) for the Lean boundary of
-lean-tla (`LeanIsabelleExp.Boundary`): values are `ZFSet`s, formulas are
+lean-tla (`LeanTLAPS.Boundary`): values are `ZFSet`s, formulas are
 `Prop`s, and TLA+ notation is scoped to `TLA`.
 *)
 open Ext
@@ -37,7 +37,7 @@ let missing = ref SS.empty
 let failwith_unsupp op = missing := SS.add op !missing
 
 (* The module the printed theorems import. *)
-let boundary = "LeanIsabelleExp.Boundary"
+let boundary = "LeanTLAPS.Boundary"
 
 
 (* Names *)
