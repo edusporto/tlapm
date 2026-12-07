@@ -1,8 +1,9 @@
 (* Printing obligations as Lean 4 theorems.
 
 A copy of the Isabelle printer (isabelle.ml) for the Lean library of
-lean-tla (`LeanTLAPS`, mostly `LeanTLAPS.Logic`): values are `ZFSet`s, formulas are
-`Prop`s, and TLA+ notation is scoped to `TLA`.
+lean-tla (`LeanTLAPS`, mostly `LeanTLAPS.Logic`): values are `Val`s (`TLA.Val`,
+the sets of ZFC at universe 0), formulas are `Prop`s, and TLA+ notation is
+scoped to `TLA`.
 *)
 open Ext
 open Property
@@ -106,7 +107,7 @@ let lean_tokens = SS.of_list [
    shadow: such a name is renamed as `pickle` would. *)
 let emitted = SS.of_list [
   "holds"; "toVal"; "leq"; "geq"; "TRUE"; "FALSE"; "BOOLEAN"; "SUBSET";
-  "UNION"; "DOMAIN"; "Infinity"; "True"; "False"; "ZFSet"; "TLA";
+  "UNION"; "DOMAIN"; "Infinity"; "True"; "False"; "Val"; "TLA";
 ]
 
 (* Diverges from Isabelle: the kind that coalescing prefixes to a name
@@ -196,8 +197,8 @@ let opaque id args =
 (* Types *)
 
 let print_arity ff n =
-  for _i = 1 to n do fprintf ff "ZFSet → "; done;
-  fprintf ff "ZFSet"
+  for _i = 1 to n do fprintf ff "Val → "; done;
+  fprintf ff "Val"
 
 let print_shape ff shp =
   match shp with
@@ -449,7 +450,7 @@ and fmt_expr md cx e = match e.core with
           | (v, _, No_domain) ->
               let (ecx, v) = adj cx v in
               coerce_fmt md Prop (Big (fun ff ->
-                        fprintf ff "%s %s : ZFSet, %a"
+                        fprintf ff "%s %s : Val, %a"
                           rep v (pp_print_expr Prop ecx) e))
           | (v, _, Domain d) ->
               let (ecx, v) = adj cx v in
@@ -513,10 +514,10 @@ and fmt_expr md cx e = match e.core with
   (* Diverges from Isabelle: enumerated sets are typed, since Lean infers
      the type of `{a, b}` from the context only. *)
   | SetEnum [] ->
-      coerce_fmt md Val (Atm (fun ff -> fprintf ff "(∅ : ZFSet)"))
+      coerce_fmt md Val (Atm (fun ff -> fprintf ff "(∅ : Val)"))
   | SetEnum es ->
       coerce_fmt md Val (Atm (fun ff ->
-                fprintf ff "({%a} : ZFSet)"
+                fprintf ff "({%a} : Val)"
                   (pp_print_delimited (pp_print_expr Val cx)) es))
   | Fcn ([(_, _, Domain dom) as b], e) ->
       let (ecx, (v, _, _)) = extend_bound cx b in
@@ -613,9 +614,9 @@ and fmt_expr md cx e = match e.core with
   | String s -> (unsupp "strings")
   (* Diverges from Isabelle: numerals are Lean literals. *)
   | Num (m, "") ->
-      coerce_fmt md Val (Atm (fun ff -> fprintf ff "(%s : ZFSet)" m))
+      coerce_fmt md Val (Atm (fun ff -> fprintf ff "(%s : Val)" m))
   | Num (m, n) ->
-      coerce_fmt md Val (Atm (fun ff -> fprintf ff "(%s.%s : ZFSet)" m n))
+      coerce_fmt md Val (Atm (fun ff -> fprintf ff "(%s.%s : Val)" m n))
   | At _ ->
       Errors.bug ~at:e "Backend.Lean: @"
   | Parens (e, _) ->
@@ -672,11 +673,11 @@ and pp_print_sequent_outer cx ff sq = match Deque.front sq.context with
       match h.core with
         | Flex nm ->
             let (ncx, nm) = adj cx nm in
-            fprintf ff "@,(%s : ZFSet)" nm ;
+            fprintf ff "@,(%s : Val)" nm ;
             pp_print_sequent_outer ncx ff { sq with context = hs }
         | Fresh (nm, _, _, Bounded (b, Visible)) ->
             let (ncx, nm) = adj cx nm in
-            fprintf ff "@,(%s : ZFSet) (%s_in : %s ∈ %a)"
+            fprintf ff "@,(%s : Val) (%s_in : %s ∈ %a)"
               nm nm nm (pp_print_expr Val cx) b ;
             pp_print_sequent_outer ncx ff { sq with context = hs }
         | Fresh (nm, shp, _, _) ->
@@ -731,11 +732,11 @@ and pp_print_sequent_inner cx ff sq = match Deque.front sq.context with
       match h.core with
         | Flex nm ->
             let (ncx, nm) = adj cx nm in
-            fprintf ff "∀ %s : ZFSet, " nm ;
+            fprintf ff "∀ %s : Val, " nm ;
             pp_print_sequent_inner ncx ff { sq with context = hs }
         | Fresh (nm, _, _, Bounded (b, Visible)) ->
             let (ncx, nm) = adj cx nm in
-            fprintf ff "∀ %s : ZFSet, %s ∈ %a → "
+            fprintf ff "∀ %s : Val, %s ∈ %a → "
               nm nm (pp_print_expr Val cx) b;
             pp_print_sequent_inner ncx ff { sq with context = hs }
         | Fresh (nm, shp, _, _) ->
