@@ -497,9 +497,18 @@ and fmt_expr md cx e = match e.core with
                 fprintf ff "{%a : %s ∈ %a}"
                   (pp_print_expr Val ecx) e
                   v (pp_print_expr Val cx) dom))
-  | SetOf (_, _ :: _) ->
-    (unsupp
-        "SetOf (multiple declared constants)")
+  (* Diverges from Isabelle, which leaves it unsupported: printed as
+     written, `{e : x ∈ S, y ∈ T}`, which LeanTLAPS's notation defines as
+     Specifying Systems does (§16.1.6). *)
+  | SetOf (body, (_ :: _ :: _ as bs)) ->
+      (match bound_domains bs with
+       | None -> unsupp "SetOf (multiple declared constants)"
+       | Some ds ->
+           let (ecx, vs) = extend_bounds cx bs in
+           coerce_fmt md Val (Atm (fun ff ->
+                     fprintf ff "{%a : %a}"
+                       (pp_print_expr Val ecx) body
+                       (pp_print_bounds cx) (List.combine vs ds))))
   | SetOf _ -> assert false
   (* Diverges from Isabelle: enumerated sets are typed, since Lean infers
      the type of `{a, b}` from the context only. *)
@@ -515,6 +524,18 @@ and fmt_expr md cx e = match e.core with
                 fprintf ff "[%s ∈ %a ↦ %a]"
                   v (pp_print_expr Val cx) dom
                   (pp_print_expr Val ecx) e))
+  (* Diverges from Isabelle, which leaves it unsupported: printed as
+     written, `[x ∈ S, y ∈ T ↦ e]`, which LeanTLAPS's notation defines as
+     Specifying Systems does (§16.1.7). *)
+  | Fcn ((_ :: _ :: _ as bs), body) ->
+      (match bound_domains bs with
+       | None -> unsupp "function (multiple declared constants)"
+       | Some ds ->
+           let (ecx, vs) = extend_bounds cx bs in
+           coerce_fmt md Val (Atm (fun ff ->
+                     fprintf ff "[%a ↦ %a]"
+                       (pp_print_bounds cx) (List.combine vs ds)
+                       (pp_print_expr Val ecx) body)))
   | Fcn _ ->
     (unsupp
         "function (multiple declared constants)")
@@ -525,8 +546,16 @@ and fmt_expr md cx e = match e.core with
             (pp_print_expr Val cx) f
             (pp_print_expr Val cx) e
       end)
+  (* Diverges from Isabelle, which leaves it unsupported: printed as
+     written, `f[a, b]`, which LeanTLAPS's notation defines as `f[⟪a, b⟫]`,
+     as Specifying Systems does (§16.1.7). *)
   | FcnApp (f, es) ->
-      (unsupp "function application to a tuple")
+      coerce_fmt md Val (Atm begin
+        fun ff ->
+          fprintf ff "%a[%a]"
+            (pp_print_expr Val cx) f
+            (pp_print_delimited (pp_print_expr Val cx)) es
+      end)
   | Arrow (a, b) ->
       coerce_fmt md Val (Atm (fun ff ->
                 fprintf ff "[%a → %a]"
@@ -534,27 +563,40 @@ and fmt_expr md cx e = match e.core with
                   (pp_print_expr Val cx) b))
   | Rect fs -> (unsupp "record set")
   | Record fs -> (unsupp "record")
-  (* Diverges from Isabelle: LeanTLAPS's `EXCEPT` takes one update at
-     one argument, so several updates and paths are nested. *)
   | Except (f, []) ->
       fmt_expr md cx f
-  | Except (f, [([Except_apply a], v)]) ->
-      coerce_fmt md Val (Atm (fun ff ->
-                fprintf ff "[%a EXCEPT ![%a] = %a]"
-                  (pp_print_expr Val cx) f
-                  (pp_print_expr Val cx) a
-                  (pp_print_expr Val cx) v))
-  | Except (f, [(Except_apply a :: tr, v)]) ->
-      let inner = Except (FcnApp (f, [a]) @@ e, [(tr, v)]) @@ e in
-      fmt_expr md cx (Except (f, [([Except_apply a], inner)]) @@ e)
-  | Except (f, ([], _) :: _) -> assert false
-  | Except (f, ((Except_dot _ :: _), _) :: _) ->
+  | Except (_, xs) when List.exists (fun (tr, _) ->
+        List.exists (function Except_dot _ -> true | _ -> false) tr) xs ->
       (unsupp "record update")
-  | Except (f, x :: xs) ->
-      fmt_expr md cx (Except (Except (f, [x]) @@ e, xs) @@ e)
+  | Except (_, xs) when List.exists (fun (tr, _) -> tr = []) xs ->
+      assert false
+  (* Several updates and paths are printed as written,
+     `[f EXCEPT ![a][b] = v, ![c] = w]`, which LeanTLAPS's notation defines
+     as Specifying Systems does (§16.1.7). *)
+  | Except (f, xs) ->
+      let pp_index i ff = function
+        | Except_apply a ->
+            fprintf ff (if i = 0 then "![%a]" else "[%a]") (pp_print_expr Val cx) a
+        | Except_dot _ -> assert false
+      in
+      let pp_update ff (tr, v) =
+        List.iteri (fun i x -> pp_index i ff x) tr ;
+        fprintf ff " = %a" (pp_print_expr Val cx) v
+      in
+      coerce_fmt md Val (Atm (fun ff ->
+                fprintf ff "[%a EXCEPT %a]"
+                  (pp_print_expr Val cx) f
+                  (pp_print_delimited pp_update) xs))
   | Dot (re, f) -> (unsupp "record field")
-  | Tuple es -> (unsupp "tuple")
-  | Product es -> (unsupp "Cartesian product")
+  | Tuple es ->
+      coerce_fmt md Val (Atm (fun ff ->
+                fprintf ff "⟪%a⟫"
+                  (pp_print_delimited (pp_print_expr Val cx)) es))
+  | Product es ->
+      coerce_fmt md Val (Big (fun ff ->
+                pp_print_delimited
+                  ~sep:(fun ff () -> pp_print_string ff " ×ₜ ")
+                  (pp_print_expr Val cx) ff es))
   | Sub _ | Tsub _ | Fair _ -> (unsupp "temporal operator")
   | Case (arms, oth) ->
       coerce_fmt md Val (Big begin fun ff ->
@@ -583,6 +625,34 @@ and fmt_expr md cx e = match e.core with
   | SetStTuply _
   | SetOfTuply _
   | FcnTuply _ -> assert false
+
+(* The domains of several bound constants, with `x, y \in S` spelled out
+   as `x \in S, y \in S`, as Specifying Systems defines it; `None` if one
+   has no domain. *)
+and bound_domains bs =
+  let rec go prev = function
+    | [] -> Some []
+    | (_, _, Domain d) :: bs -> Option.map (fun ds -> d :: ds) (go (Some d) bs)
+    | (_, _, Ditto) :: bs ->
+        (match prev with
+         | Some d -> Option.map (fun ds -> d :: ds) (go prev bs)
+         | None -> None)
+    | (_, _, No_domain) :: _ -> None
+  in
+  go None bs
+
+(* Adds several bound constants to the context, in order, and returns their
+   names. *)
+and extend_bounds cx bs =
+  List.fold_left (fun (cx, vs) b ->
+      let (cx, (v, _, _)) = extend_bound cx b in
+      (cx, vs @ [v])) (cx, []) bs
+
+(* `x ∈ S, y ∈ T`; the domains lie outside the scope of every bound
+   constant, so they are printed in the outer context. *)
+and pp_print_bounds cx ff vds =
+  pp_print_delimited (fun ff (v, d) ->
+      fprintf ff "%s ∈ %a" v (pp_print_expr Val cx) d) ff vds
 
 and extend_bound cx (v, kn, dom) =
   let (cx, v) = adj cx v in
